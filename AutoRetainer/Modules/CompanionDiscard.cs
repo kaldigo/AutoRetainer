@@ -10,8 +10,12 @@ internal static partial class CompanionPolicy
     // Evidence lasts for this batch only and is tied to each carried source slot.
     private static readonly Dictionary<(InventoryType,int),PolicyGcExclusion> gcDiscardEvidence=[];
     private static readonly HashSet<(InventoryType,int)> discardAttempted=[];
+    private static readonly HashSet<PolicyItemIdentity> discardSkipped=[];
     private static PolicyItemIdentity discardSource;
     private static long discardOpened;
+    private static long discardDialogReady;
+    private static nint discardClosing;
+    private static long discardCancelAt;
     internal static bool SurplusDiscardCandidate(uint id)
     {
         if(!IsManaged||!Connected(Svc.ClientState.LocalContentId)||Data.GetIMSettings().IMProtectList.Contains(id)||
@@ -61,15 +65,28 @@ internal static partial class CompanionPolicy
         var context=AgentInventoryContext.Instance();
         if(context==null||discardSource==null||context->DialogType!=1)return false;
         var item=context->DiscardDummyItem;
-        return item.ItemId==discardSource.ItemId&&item.Quantity==discardSource.Quantity&&
-            (int)item.Flags==discardSource.Flags;
+        if(item.ItemId!=discardSource.ItemId||item.Quantity!=discardSource.Quantity)return false;
+        // A dialog copy can omit inventory-only flags. In that case require the native
+        // blocked slot as independent evidence, and still require the exact live source.
+        return (int)item.Flags==discardSource.Flags||
+            (IsBlockedDiscardSource(context)&&
+            (item.Flags&InventoryItem.ItemFlags.HighQuality)==((InventoryItem.ItemFlags)discardSource.Flags&InventoryItem.ItemFlags.HighQuality));
     }
+    private static unsafe bool IsBlockedDiscardSource(AgentInventoryContext* context)=>
+        context!=null&&discardSource!=null&&context->DialogType==1&&
+        (uint)context->BlockedInventoryId==discardSource.Container&&context->BlockedInventorySlotId==discardSource.Slot;
+
     private static unsafe void CancelSurplusDiscard()
     {
-        if(discardSource!=null&&MatchesDiscardDialog())
+        if(discardSource!=null&&(MatchesDiscardDialog()||IsBlockedDiscardSource(AgentInventoryContext.Instance())))
         {
             var addon=Utils.GetSpecificYesno(Lang.DiscardItem);
-            if(addon!=null&&addon->IsReady())new AddonMaster.SelectYesno(addon).No();
+            if(addon!=null&&addon->IsReady())
+            {
+                discardClosing=(nint)addon;
+                discardCancelAt=Environment.TickCount64;
+                new AddonMaster.SelectYesno(addon).No();
+            }
         }
         discardSource=null;
     }
@@ -78,32 +95,54 @@ internal static partial class CompanionPolicy
         if(!cleanup.Active||cleanupMethod!="All"||HasFault||Data.GetIMSettings().IMDry)
         {CancelSurplusDiscard();return true;}
         if(SubmissionPending)return false;
+        if(discardClosing!=0)
+        {
+            if(TryGetAddonByName<AtkUnitBase>("SelectYesno",out var open)&&open->IsVisible&&(nint)open==discardClosing)
+            {
+                if(Environment.TickCount64-discardCancelAt<5000)return false;
+                discardClosing=0;
+                Svc.Log.Warning("[Steward discard] Cancellation was not acknowledged; close the confirmation manually.");
+                return true;
+            }
+            discardClosing=0;
+        }
         if(discardSource!=null)
         {
             var type=(InventoryType)discardSource.Container;var slot=discardSource.Slot;
             var addon=Utils.GetSpecificYesno(Lang.DiscardItem);
+            var now=Environment.TickCount64;
             if(!discardSource.Matches(ReadIdentity(type,slot))||!GcRejectedSource(type,slot)||
-                !AllowsSlot("Discard",type,slot)||Environment.TickCount64-discardOpened>5000)
+                !AllowsSlot("Discard",type,slot)||now-discardOpened>5000)
             {
                 Svc.Log.Warning("[Steward discard] Skipped item {Item}: source, stored copy, permission or confirmation changed",discardSource.ItemId);
-                CancelSurplusDiscard();return false;
+                return SkipSurplusDiscard();
             }
             if(addon==null||!addon->IsReady())return false;
+            if(discardDialogReady==0)discardDialogReady=now;
             if(!MatchesDiscardDialog())
             {
-                Svc.Log.Warning("[Steward discard] Confirmation does not match item {Item}; no confirmation submitted",discardSource.ItemId);
-                CancelSurplusDiscard();return true;
+                // The ready Yes/No addon can appear before InventoryContext updates.
+                if(now-discardDialogReady<750)return false;
+                var context=AgentInventoryContext.Instance();
+                if(context!=null)
+                {
+                    var dummy=context->DiscardDummyItem;
+                    Svc.Log.Warning("[Steward discard] Confirmation mismatch: expected item {Item}, quantity {Quantity}, flags {Flags}, source {Source}/{Slot}; dialog type {DialogType}, dummy {DummyItem}/{DummyQuantity}/{DummyFlags}, blocked {Blocked}/{BlockedSlot}",
+                        discardSource.ItemId,discardSource.Quantity,discardSource.Flags,type,slot,context->DialogType,
+                        dummy.ItemId,dummy.Quantity,dummy.Flags,context->BlockedInventoryId,context->BlockedInventorySlotId);
+                }
+                return SkipSurplusDiscard();
             }
             var address=(nint)addon;
             // Journal immediately before Yes. Opening the dialog does not remove an item.
             var submitted=SubmitSlot("Discard",type,slot,()=>
             {
-                if(!MatchesDiscardDialog()||!GcRejectedSource(type,slot))
+                if((nint)Utils.GetSpecificYesno(Lang.DiscardItem)!=address||!MatchesDiscardDialog()||!GcRejectedSource(type,slot))
                     throw new InvalidOperationException("Discard identity changed at confirmation");
                 new AddonMaster.SelectYesno((AtkUnitBase*)address).Yes();
             },1);
-            if(submitted)discardSource=null;
-            else CancelSurplusDiscard();
+            if(!submitted)return SkipSurplusDiscard();
+            discardSource=null;
             return false;
         }
         if(!SurplusNeedsGcInspection())return true;
@@ -116,7 +155,7 @@ internal static partial class CompanionPolicy
             for(var slot=0;slot<bag->Size;slot++)
             {
                 var identity=ReadIdentity(type,slot);
-                if(identity==null||identity.Quantity!=1||discardAttempted.Contains((type,slot))||
+                if(identity==null||identity.Quantity!=1||discardAttempted.Contains((type,slot))||discardSkipped.Contains(identity)||
                     !SurplusDiscardCandidate(identity.ItemId))continue;
                 discardAttempted.Add((type,slot));
                 if(!GcRejectedSource(type,slot))
@@ -125,13 +164,22 @@ internal static partial class CompanionPolicy
                     continue;
                 }
                 if(!AllowsSlot("Discard",type,slot))continue;
-                discardSource=identity;discardOpened=Environment.TickCount64;
+                discardSource=identity;discardOpened=Environment.TickCount64;discardDialogReady=0;
                 MaintainPauses();
                 Svc.Log.Information("[Steward discard] Opening confirmation for verified surplus item {Item}",identity.ItemId);
                 Utils.ExecuteDiscardSafely(type,slot,identity.ItemId);
                 return false;
             }
         }
+        return true;
+    }
+
+    private static unsafe bool SkipSurplusDiscard()
+    {
+        discardSkipped.Add(discardSource);
+        CancelSurplusDiscard();
+        if(discardClosing!=0||!TryGetAddonByName<AtkUnitBase>("SelectYesno",out var modal)||!modal->IsVisible)return false;
+        Svc.Log.Warning("[Steward discard] A confirmation could not be tied to Steward's source; close it manually. No discard submitted.");
         return true;
     }
 }

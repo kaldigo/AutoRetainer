@@ -56,7 +56,7 @@ internal static partial class CompanionPolicy
         if(!Player.IsInHomeWorld)return Decline("Return to your home world before starting full cleanup");
         if(!carried && (method is "All" or "Gc") && MethodEnabled("Gc") && !Data.GetIsTeleportEnabledForRetainers())
             return Decline("Enable AutoRetainer's retainer teleport/return travel so the GC batch can return to a bell");
-        gcDiscardEvidence.Clear();discardAttempted.Clear();
+        gcDiscardEvidence.Clear();discardAttempted.Clear();discardSkipped.Clear();
         cleanupMethod=method;cleanupCarried=carried;cleanup.Start(cid);cleanupAwaiting=false;cleanupTaskFinished=false;cleanupIdleSince=0;
         Svc.Log.Information("[Steward cleanup] Started for character {Character}",cid);
         return true;

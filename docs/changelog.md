@@ -1,3 +1,7 @@
+## Continue cleanup after a discard confirmation mismatch
+
+Wait for the game's discard context to catch up with the confirmation window. If a confirmation can be safely cancelled, skip that source and continue with other approved items. Log the expected and observed identities when they disagree.
+
 ## Companion connection announcement
 
 AutoRetainer announces policy readiness when it loads for a character. Steward can attach on that announcement rather than querying repeatedly while disconnected. The existing attached safety lease still expires if renewal stops.
