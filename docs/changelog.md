@@ -1,3 +1,7 @@
+## Cross-retainer market visits
+
+The Market quick action can follow Steward's optional source and seller visits after it processes each retainer's own market. Manual-item retainers stay outside this flow.
+
 ## Continue cleanup after a discard confirmation mismatch
 
 Wait for the game's discard context to catch up with the confirmation window. If a confirmation can be safely cancelled, skip that source and continue with other approved items. Log the expected and observed identities when they disagree.

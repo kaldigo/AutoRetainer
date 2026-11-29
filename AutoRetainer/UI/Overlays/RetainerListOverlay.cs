@@ -241,6 +241,11 @@ internal unsafe class RetainerListOverlay : Window
         {
             var scope=Reason("LogOnly",true)=="" ? "Preview/"+action : action;
             var visited=0;
+            if(action=="Market"&&only==0)P.TaskManager.Enqueue((Action)(() =>
+            {
+                try{Svc.PluginInterface.GetIpcSubscriber<ulong,object>("Steward.Bell.CrossBegin").InvokeAction(Data.CID);}
+                catch{} // Optional on older Steward versions.
+            }),"Start cross-retainer market review");
             foreach(var ret in GameRetainerManager.Retainers)
             {
                 if(!ret.Available || only!=0 && ret.RetainerID!=only || Reason(action,true,ret.RetainerID)!="") continue;
@@ -257,10 +262,58 @@ internal unsafe class RetainerListOverlay : Window
                     return true;
                 });
             }
+            if(action=="Market"&&only==0)P.TaskManager.Enqueue(() => CrossSales(scope.StartsWith("Preview/",StringComparison.Ordinal)), "Plan cross-retainer sales");
             P.TaskManager.Enqueue((Action)(()=>{if(visited==0)Notify.Info("No retainers need this market action.");}));
             return;
         }
         Svc.PluginInterface.GetIpcSubscriber<string,object>("Steward.Bell.Start").InvokeAction(action);
+    }
+    private static bool CrossSales(bool preview)
+    {
+        var character=Data.CID;
+        if(!Modules.CompanionPolicy.CompanionAvailable||Modules.CompanionPolicy.HasFault||
+            !TryGetAddonByName<AtkUnitBase>("RetainerList",out var addon)||!IsAddonReady(addon))return true;
+        var retainers=GameRetainerManager.Retainers.Where(r=>r.Available&&!C.CompanionGilOnlyRetainers.Contains(r.RetainerID)&&
+            r.MarkerItemCount is >=0 and <=20&&Reason("Market",true,r.RetainerID)=="").ToDictionary(r=>r.RetainerID);
+        ulong[] route;
+        try
+        {
+            var counts=retainers.Values.SelectMany(r=>new[]{r.RetainerID,(ulong)r.MarkerItemCount}).ToArray();
+            route=Svc.PluginInterface.GetIpcSubscriber<ulong,ulong[],bool,ulong[]>("Steward.Bell.CrossPlan").InvokeFunc(character,counts,preview);
+        }
+        catch{return true;} // Steward versions without cross-retainer sales still finish the ordinary pass.
+        if(preview||route==null||route.Length==0)return true;
+        var split=Array.IndexOf(route,0UL);
+        if(split<=0||split>=route.Length-1||route.Distinct().Count()!=route.Length||
+            route.Any(id=>id!=0&&!retainers.ContainsKey(id)))return true;
+        P.TaskManager.InsertStack(() =>
+        {
+            for(var index=0;index<route.Length;index++)
+            {
+                var id=route[index];
+                if(id==0)continue;
+                var name=retainers[id].Name;
+                var action=index<split?"CrossSource":"CrossSell";
+                P.TaskManager.Enqueue(() =>
+                {
+                    if(Data.CID!=character||Modules.CompanionPolicy.HasFault||!Modules.CompanionPolicy.CompanionAvailable||
+                        C.CompanionGilOnlyRetainers.Contains(id)||Reason("Market",true,id)!="")return true;
+                    P.TaskManager.InsertStack(() =>
+                    {
+                        TaskSelectRetainer.Enqueue(name);
+                        TaskPostprocessRetainerIPC.Enqueue(name,"Steward",action);
+                        LeaveRetainer();
+                    });
+                    return true;
+                },"Steward cross-retainer visit");
+            }
+            P.TaskManager.Enqueue((Action)(() =>
+            {
+                try{Svc.PluginInterface.GetIpcSubscriber<ulong,object>("Steward.Bell.CrossEnd").InvokeAction(character);}
+                catch(Exception ex){ex.Log();}
+            }),"Finish Steward cross-retainer sales");
+        });
+        return true;
     }
     private static void LeaveRetainer()
     {
