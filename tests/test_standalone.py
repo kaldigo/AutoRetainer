@@ -4,6 +4,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1] / 'AutoRetainer'
 
 class Standalone(unittest.TestCase):
+    def test_cross_market_planner_waits_for_the_list_after_quit(self):
+        overlay=(ROOT/'UI/Overlays/RetainerListOverlay.cs').read_text(encoding='utf-8')
+        after_visits=overlay.split('visited++;',1)[1].split('private static bool CrossSales',1)[0]
+        self.assertIn('!list->IsVisible||!IsAddonReady(list)',after_visits)
+        self.assertLess(after_visits.index('if(now<waitUntil)return false;'),after_visits.index('return CrossSales(preview);'))
+        self.assertIn('waitUntil=now+10000',after_visits)
+        self.assertIn('Data.CID!=character',after_visits)
+
     def test_manual_ventures_keep_discard_and_full_scheduler_out_of_the_pass(self):
         scheduler = (ROOT/'Scheduler/SchedulerMain.cs').read_text(encoding='utf-8')
         manual = scheduler.split('internal static void StartQuickVentures()')[1].split('private static bool VentureDue')[0]

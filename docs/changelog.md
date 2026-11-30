@@ -1,3 +1,7 @@
+## Wait for the retainer list before cross-retainer sales
+
+Wait for the full retainer list to settle after the ordinary market pass before calling Steward to plan cross-retainer sales. Log readiness timeouts and integration errors.
+
 ## Recognize unique-item discard confirmations
 
 Accept the observed type-zero discard prompt only when the copied item, quantity, quality and blocked bag slot match the approved carried source. The same checks apply immediately before submitting the confirmation.

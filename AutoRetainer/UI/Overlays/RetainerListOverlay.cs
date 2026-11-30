@@ -262,7 +262,30 @@ internal unsafe class RetainerListOverlay : Window
                     return true;
                 });
             }
-            if(action=="Market"&&only==0)P.TaskManager.Enqueue(() => CrossSales(scope.StartsWith("Preview/",StringComparison.Ordinal)), "Plan cross-retainer sales");
+            if(action=="Market"&&only==0)
+            {
+                var character=Data.CID;
+                var preview=scope.StartsWith("Preview/",StringComparison.Ordinal);
+                long waitUntil=0;
+                P.TaskManager.Enqueue(() =>
+                {
+                    if(Data.CID!=character||!Modules.CompanionPolicy.CompanionAvailable||Modules.CompanionPolicy.HasFault)
+                    {
+                        Svc.Log.Information("Steward cross-retainer sales skipped: character, companion or review state changed");
+                        return true;
+                    }
+                    // Quit sends the callback before the full list is ready again.
+                    var now=Environment.TickCount64;
+                    if(waitUntil==0)waitUntil=now+10000;
+                    if(!TryGetAddonByName<AtkUnitBase>("RetainerList",out var list)||!list->IsVisible||!IsAddonReady(list))
+                    {
+                        if(now<waitUntil)return false;
+                        Svc.Log.Warning("Steward cross-retainer sales skipped: retainer list did not become ready after the local market pass");
+                        return true;
+                    }
+                    return CrossSales(preview);
+                }, "Wait for the retainer list and plan cross-retainer sales");
+            }
             P.TaskManager.Enqueue((Action)(()=>{if(visited==0)Notify.Info("No retainers need this market action.");}));
             return;
         }
@@ -271,21 +294,28 @@ internal unsafe class RetainerListOverlay : Window
     private static bool CrossSales(bool preview)
     {
         var character=Data.CID;
-        if(!Modules.CompanionPolicy.CompanionAvailable||Modules.CompanionPolicy.HasFault||
-            !TryGetAddonByName<AtkUnitBase>("RetainerList",out var addon)||!IsAddonReady(addon))return true;
         var retainers=GameRetainerManager.Retainers.Where(r=>r.Available&&!C.CompanionGilOnlyRetainers.Contains(r.RetainerID)&&
             r.MarkerItemCount is >=0 and <=20&&Reason("Market",true,r.RetainerID)=="").ToDictionary(r=>r.RetainerID);
         ulong[] route;
         try
         {
             var counts=retainers.Values.SelectMany(r=>new[]{r.RetainerID,(ulong)r.MarkerItemCount}).ToArray();
+            Svc.Log.Information("Steward cross-retainer sales: passing {Count} eligible retainers to the planner (preview={Preview})",retainers.Count,preview);
             route=Svc.PluginInterface.GetIpcSubscriber<ulong,ulong[],bool,ulong[]>("Steward.Bell.CrossPlan").InvokeFunc(character,counts,preview);
         }
-        catch{return true;} // Steward versions without cross-retainer sales still finish the ordinary pass.
+        catch(Exception ex)
+        {
+            Svc.Log.Warning(ex,"Steward cross-retainer sales: planner unavailable");
+            return true;
+        }
         if(preview||route==null||route.Length==0)return true;
         var split=Array.IndexOf(route,0UL);
         if(split<=0||split>=route.Length-1||route.Distinct().Count()!=route.Length||
-            route.Any(id=>id!=0&&!retainers.ContainsKey(id)))return true;
+            route.Any(id=>id!=0&&!retainers.ContainsKey(id)))
+        {
+            Svc.Log.Warning("Steward cross-retainer sales skipped: planner returned an invalid source or seller route");
+            return true;
+        }
         P.TaskManager.InsertStack(() =>
         {
             for(var index=0;index<route.Length;index++)
