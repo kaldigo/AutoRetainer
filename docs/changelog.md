@@ -1,3 +1,7 @@
+## Recognize unique-item discard confirmations
+
+Accept the observed type-zero discard prompt only when the copied item, quantity, quality and blocked bag slot match the approved carried source. The same checks apply immediately before submitting the confirmation.
+
 ## Cross-retainer market visits
 
 The Market quick action can follow Steward's optional source and seller visits after it processes each retainer's own market. Manual-item retainers stay outside this flow.

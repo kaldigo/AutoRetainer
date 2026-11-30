@@ -63,22 +63,15 @@ internal static partial class CompanionPolicy
     private static unsafe bool MatchesDiscardDialog()
     {
         var context=AgentInventoryContext.Instance();
-        if(context==null||discardSource==null||context->DialogType!=1)return false;
+        if(context==null||discardSource==null)return false;
         var item=context->DiscardDummyItem;
-        if(item.ItemId!=discardSource.ItemId||item.Quantity!=discardSource.Quantity)return false;
-        // A dialog copy can omit inventory-only flags. In that case require the native
-        // blocked slot as independent evidence, and still require the exact live source.
-        return (int)item.Flags==discardSource.Flags||
-            (IsBlockedDiscardSource(context)&&
-            (item.Flags&InventoryItem.ItemFlags.HighQuality)==((InventoryItem.ItemFlags)discardSource.Flags&InventoryItem.ItemFlags.HighQuality));
+        return PolicyDisposal.MatchesDiscardPrompt(discardSource,context->DialogType,(uint)context->BlockedInventoryId,
+            context->BlockedInventorySlotId,item.ItemId,(uint)item.Quantity,(int)item.Flags,(int)InventoryItem.ItemFlags.HighQuality);
     }
-    private static unsafe bool IsBlockedDiscardSource(AgentInventoryContext* context)=>
-        context!=null&&discardSource!=null&&context->DialogType==1&&
-        (uint)context->BlockedInventoryId==discardSource.Container&&context->BlockedInventorySlotId==discardSource.Slot;
 
     private static unsafe void CancelSurplusDiscard()
     {
-        if(discardSource!=null&&(MatchesDiscardDialog()||IsBlockedDiscardSource(AgentInventoryContext.Instance())))
+        if(MatchesDiscardDialog())
         {
             var addon=Utils.GetSpecificYesno(Lang.DiscardItem);
             if(addon!=null&&addon->IsReady())
@@ -139,6 +132,8 @@ internal static partial class CompanionPolicy
             {
                 if((nint)Utils.GetSpecificYesno(Lang.DiscardItem)!=address||!MatchesDiscardDialog()||!GcRejectedSource(type,slot))
                     throw new InvalidOperationException("Discard identity changed at confirmation");
+                Svc.Log.Information("[Steward discard] Confirming item {Item}, source {Container}/{Slot}, dialog type {DialogType}",
+                    discardSource.ItemId,type,slot,AgentInventoryContext.Instance()->DialogType);
                 new AddonMaster.SelectYesno((AtkUnitBase*)address).Yes();
             },1);
             if(!submitted)return SkipSurplusDiscard();

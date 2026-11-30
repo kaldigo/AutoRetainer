@@ -312,6 +312,15 @@ Check(PolicyDisposal.DiscardOnlyRoute(0,false),"Zero-value non-desynth gear may 
 Check(!PolicyDisposal.DiscardOnlyRoute(1,false),"NPC value preserves the vendor route");
 Check(!PolicyDisposal.DiscardOnlyRoute(0,true),"Supported desynthesis prevents discard even when unavailable");
 Check(!PolicyDisposal.DiscardOnlyRoute(null,false)&&!PolicyDisposal.DiscardOnlyRoute(0,null),"Unknown capability never qualifies for discard");
+var discardPromptSource=new PolicyItemIdentity(42617,1,1,8,0);
+Check(PolicyDisposal.MatchesDiscardPrompt(discardPromptSource,0,1,8,42617,1,0,1),"Observed type-zero unique discard prompt matches its exact source");
+Check(PolicyDisposal.MatchesDiscardPrompt(discardPromptSource,1,1,8,42617,1,0,1),"Type-one discard prompt remains supported");
+Check(!PolicyDisposal.MatchesDiscardPrompt(discardPromptSource,2,1,8,42617,1,0,1),"A lower-quality prompt cannot be used for discard");
+Check(!PolicyDisposal.MatchesDiscardPrompt(discardPromptSource,0,0,8,42617,1,0,1),"Wrong blocked bag cannot authorize discard");
+Check(!PolicyDisposal.MatchesDiscardPrompt(discardPromptSource,0,1,9,42617,1,0,1),"A different slot with the same item cannot authorize discard");
+Check(!PolicyDisposal.MatchesDiscardPrompt(discardPromptSource,0,1,8,42618,1,0,1),"Wrong item cannot authorize discard");
+Check(!PolicyDisposal.MatchesDiscardPrompt(discardPromptSource,0,1,8,42617,2,0,1),"Wrong quantity cannot authorize discard");
+Check(!PolicyDisposal.MatchesDiscardPrompt(discardPromptSource,0,1,8,42617,1,1,1),"Wrong quality cannot authorize discard");
 
 {
     var source=new PolicyItemIdentity(42617,1,0,5,0);
