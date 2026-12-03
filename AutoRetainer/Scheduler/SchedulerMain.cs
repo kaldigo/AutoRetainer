@@ -39,6 +39,7 @@ internal static unsafe class SchedulerMain
 
     internal static bool? EnablePlugin(PluginEnableReason reason)
     {
+        if(reason==PluginEnableReason.Artisan&&!ArtisanManager.MayStart)return true;
         if(Modules.CompanionPolicy.CleanupActive)
         {
             DebugLog($"Ignored scheduler enable during Steward cleanup: {reason}");
@@ -56,6 +57,21 @@ internal static unsafe class SchedulerMain
         PluginEnabled = false;
         DebugLog($"Plugin disabled");
         return true;
+    }
+    internal static void StopFromUser()
+    {
+        ArtisanManager.LatchStop();
+        P.WasEnabled=false;
+        P.IsInteractionAutomatic=false;
+        DisablePlugin();
+        try
+        {
+            var stop=Svc.PluginInterface.GetIpcSubscriber<object>("Steward.Bell.Stop");
+            if(stop.HasAction)stop.InvokeAction();
+        }
+        catch(Exception ex){ex.Log();}
+        finally{P.TaskManager.Abort();}
+        Svc.Log.Information("AutoRetainer manually stopped; Artisan cannot restart the scheduler until the integration is toggled");
     }
 
     internal static void Tick()

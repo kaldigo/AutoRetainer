@@ -1,3 +1,7 @@
+## Artisan handoff and manual stop
+
+The Stop controls cancel queued AutoRetainer work and block another Artisan handoff until the integration is switched off and on again. After cancellation, AutoRetainer releases its Artisan pause once the game UI and outstanding inventory submissions are clear.
+
 ## Legacy duty currency cleanup
 
 Enabled methods cleanup can discard unsellable stacks from Steward's opt-in legacy currency category. Submission still requires the exact carried slot, matching discard prompt, live Steward policy approval, and a verified quantity change.

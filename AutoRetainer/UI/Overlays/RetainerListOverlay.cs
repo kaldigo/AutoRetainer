@@ -55,10 +55,7 @@ internal unsafe class RetainerListOverlay : Window
             }
             else
             {
-                SchedulerMain.DisablePlugin();
-                var stop=Svc.PluginInterface.GetIpcSubscriber<object>("Steward.Bell.Stop");
-                if(stop.HasAction)stop.InvokeAction();
-                P.TaskManager.Abort();
+                SchedulerMain.StopFromUser();
             }
         }
         if(disabled)

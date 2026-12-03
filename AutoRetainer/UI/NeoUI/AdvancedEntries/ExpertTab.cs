@@ -55,7 +55,7 @@ public class ExpertTab : NeoUIEntry
         })
 
         .Section("Integrations")
-        .Checkbox($"Artisan integration", () => ref C.ArtisanIntegration, "Automatically enables AutoRetainer while Artisan is Pauses Artisan operation when ventures are ready to be collected and a retainer bell is within range. Once ventures have been dealt with Artisan will be enabled and resume whatever it was doing.")
+        .Checkbox($"Artisan integration", () => ref C.ArtisanIntegration, "Pauses Artisan when ventures are ready and a retainer bell is within range. After a manual stop, toggle this setting off and on to allow another handoff.")
 
         .Section("Server Time")
         .Checkbox("Use server time instead of PC time", () => ref C.UseServerTime)

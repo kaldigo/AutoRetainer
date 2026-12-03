@@ -4,6 +4,21 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1] / 'AutoRetainer'
 
 class Standalone(unittest.TestCase):
+    def test_artisan_cannot_rearm_after_user_stop(self):
+        manager = (ROOT/'Scheduler/ArtisanManager.cs').read_text(encoding='utf-8')
+        self.assertIn('MayStart => C.ArtisanIntegration && !stoppedByUser', manager)
+        self.assertIn('if(!C.ArtisanIntegration) stoppedByUser = false;', manager)
+        self.assertLess(manager.index('if(MayStart)'), manager.index('Artisan.SetStopRequest(true)'))
+        resume = manager.split('if(WasPaused &&', 1)[1]
+        self.assertIn('!MayStart || !AnyRetainersAvailable()', resume)
+        self.assertLess(resume.index('CompanionPolicy.SubmissionPending'), resume.index('Artisan.SetStopRequest(false)'))
+        scheduler = (ROOT/'Scheduler/SchedulerMain.cs').read_text(encoding='utf-8')
+        stop = scheduler.split('internal static void StopFromUser()', 1)[1].split('internal static void Tick()', 1)[0]
+        self.assertLess(stop.index('LatchStop()'), stop.index('DisablePlugin()'))
+        self.assertIn('finally{P.TaskManager.Abort();}', stop)
+        for entry in ('AutoRetainer.cs', 'UI/MainWindow/AutoRetainerWindow.cs', 'UI/Overlays/RetainerListOverlay.cs'):
+            self.assertIn('SchedulerMain.StopFromUser()', (ROOT/entry).read_text(encoding='utf-8'))
+
     def test_cross_market_planner_waits_for_the_list_after_quit(self):
         overlay=(ROOT/'UI/Overlays/RetainerListOverlay.cs').read_text(encoding='utf-8')
         after_visits=overlay.split('visited++;',1)[1].split('private static bool CrossSales',1)[0]

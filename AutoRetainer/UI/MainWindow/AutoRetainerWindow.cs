@@ -135,7 +135,7 @@ internal unsafe class AutoRetainerWindow : Window
                 }
                 else
                 {
-                    SchedulerMain.DisablePlugin();
+                    SchedulerMain.StopFromUser();
                 }
             }
             if(C.ShowDeployables && (VoyageUtils.Workshops.Contains(Svc.ClientState.TerritoryType) || VoyageScheduler.Enabled))
@@ -201,7 +201,7 @@ internal unsafe class AutoRetainerWindow : Window
                 ImGui.SameLine();
                 if(ImGui.Button($"Abort {P.TaskManager.NumQueuedTasks} tasks"))
                 {
-                    P.TaskManager.Abort();
+                    SchedulerMain.StopFromUser();
                 }
             }
 

@@ -300,11 +300,11 @@ public unsafe class AutoRetainer : IDalamudPlugin
         }
         else if(arguments.EqualsIgnoreCaseAny("d", "disable"))
         {
-            SchedulerMain.DisablePlugin();
+            SchedulerMain.StopFromUser();
         }
         else if(arguments.EqualsIgnoreCaseAny("t", "toggle"))
         {
-            Svc.Commands.ProcessCommand(SchedulerMain.PluginEnabled ? "/ays d" : "/ays e");
+            Svc.Commands.ProcessCommand(SchedulerMain.PluginEnabledInternal||TaskManager.IsBusy||CompanionPolicy.CleanupActive ? "/ays d" : "/ays e");
         }
         else if(arguments.EqualsIgnoreCaseAny("m", "multi"))
         {
