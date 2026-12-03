@@ -37,7 +37,7 @@ internal static partial class CompanionPolicy
         "Gc"=>Data.GCDeliveryType!=AutoRetainerAPI.Configuration.GCDeliveryType.Disabled,
         "Desynth"=>Data.GetIMSettings().IMEnableItemDesynthesis,
         "Vendor"=>Data.GetIMSettings().IMEnableAutoVendor||Data.GetIMSettings().IMEnableNpcSell,
-        "All"=>MethodEnabled("Gc")||MethodEnabled("Desynth")||MethodEnabled("Vendor"),
+        "All"=>MethodEnabled("Gc")||MethodEnabled("Desynth")||MethodEnabled("Vendor")||LegacyDutyDiscardEnabled(),
         _=>false
     };
     private static bool StartCleanup(ulong cid)=>StartScopedCleanup(cid,"RetainersAll");
@@ -155,7 +155,7 @@ internal static partial class CompanionPolicy
                     if(MethodInScope("Desynth") && Data.GetIMSettings().IMEnableItemDesynthesis)TaskDesynthItems.Enqueue();
                     break;
                 case CleanupPhase.Discard:
-                    if(cleanupMethod=="All")P.TaskManager.Enqueue(RunSurplusDiscard,"Discard verified collected surplus",new(timeLimitMS:10*60*1000));
+                    if(cleanupMethod=="All")P.TaskManager.Enqueue(RunSurplusDiscard,"Discard approved inventory stacks",new(timeLimitMS:10*60*1000));
                     break;
                 case CleanupPhase.Vendor:
                     if(MethodInScope("Vendor"))TaskVendorItems.EnqueueFromCommand();

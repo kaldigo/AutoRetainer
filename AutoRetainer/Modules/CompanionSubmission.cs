@@ -42,9 +42,9 @@ internal static partial class CompanionPolicy
     internal static unsafe bool SubmitSlot(string action,InventoryType type,int slot,Action native,uint removed=0,uint cabinetRow=0)
     {
         if(!IsManaged){if(!AllowsSlot(action,type,slot))return false;native();return true;}
-        if(action=="Discard"&&!GcRejectedSource(type,slot))return false;
         if(submission!=null || ledger.Pending.Contains(Svc.ClientState.LocalContentId) || !AllowsSlot(action,type,slot))return false;
         var source=ReadIdentity(type,slot);if(source==null || source.ItemId==0 || source.Quantity==0)return false;
+        if(action=="Discard"&&(removed!=source.Quantity||!DiscardRouteVerified(source)))return false;
         var before=CountSource(source);if(before==null)return false;
         var manager=RetainerManager.Instance();
         var retainer=(Utils.RetainerInventories.Contains(type)||action=="Store")&&manager!=null?manager->LastSelectedRetainerId:0;

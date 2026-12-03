@@ -24,6 +24,22 @@ internal static partial class CompanionPolicy
         try{return Svc.PluginInterface.GetIpcSubscriber<ulong,uint,bool>("Steward.InventoryPolicy.SurplusDiscardSelected").InvokeFunc(Svc.ClientState.LocalContentId,id);}
         catch{return false;}
     }
+    private static bool LegacyDutyDiscardEnabled()
+    {
+        var cid=Svc.ClientState.LocalContentId;
+        if(!IsManaged||!Connected(cid))return false;
+        try{return Svc.PluginInterface.GetIpcSubscriber<ulong,bool>("Steward.InventoryPolicy.LegacyDutyDiscardEnabled").InvokeFunc(cid);}
+        catch{return false;}
+    }
+    internal static bool LegacyDutyDiscardCandidate(uint id)
+    {
+        if(!IsManaged||!Connected(Svc.ClientState.LocalContentId)||Data.GetIMSettings().IMProtectList.Contains(id)||
+            !Svc.Data.GetExcelSheet<Lumina.Excel.Sheets.Item>().TryGetRow(id,out var item)||item.EquipSlotCategory.RowId!=0||
+            item.ItemUICategory.RowId!=61||!item.IsUntradable||item.ItemAction.RowId!=0||
+            !PolicyDisposal.DiscardOnlyRoute(item.PriceLow,item.Desynth>0))return false;
+        try{return Svc.PluginInterface.GetIpcSubscriber<ulong,uint,bool>("Steward.InventoryPolicy.LegacyDutyDiscardSelected").InvokeFunc(Svc.ClientState.LocalContentId,id);}
+        catch{return false;}
+    }
     internal static unsafe bool SurplusNeedsGcInspection()
     {
         if(!cleanup.Active||cleanupMethod!="All"||!MethodEnabled("Gc"))return false;
@@ -60,6 +76,8 @@ internal static partial class CompanionPolicy
     }
     private static bool GcRejectedSource(InventoryType type,int slot)=>
         gcDiscardEvidence.TryGetValue((type,slot),out var observed)&&observed.Matches(Svc.ClientState.LocalContentId,ReadIdentity(type,slot));
+    private static bool DiscardRouteVerified(PolicyItemIdentity source)=>
+        GcRejectedSource((InventoryType)source.Container,source.Slot)||LegacyDutyDiscardCandidate(source.ItemId);
     private static unsafe bool MatchesDiscardDialog()
     {
         var context=AgentInventoryContext.Instance();
@@ -104,7 +122,7 @@ internal static partial class CompanionPolicy
             var type=(InventoryType)discardSource.Container;var slot=discardSource.Slot;
             var addon=Utils.GetSpecificYesno(Lang.DiscardItem);
             var now=Environment.TickCount64;
-            if(!discardSource.Matches(ReadIdentity(type,slot))||!GcRejectedSource(type,slot)||
+            if(!discardSource.Matches(ReadIdentity(type,slot))||!DiscardRouteVerified(discardSource)||
                 !AllowsSlot("Discard",type,slot)||now-discardOpened>5000)
             {
                 Svc.Log.Warning("[Steward discard] Skipped item {Item}: source, stored copy, permission or confirmation changed",discardSource.ItemId);
@@ -130,17 +148,19 @@ internal static partial class CompanionPolicy
             // Journal immediately before Yes. Opening the dialog does not remove an item.
             var submitted=SubmitSlot("Discard",type,slot,()=>
             {
-                if((nint)Utils.GetSpecificYesno(Lang.DiscardItem)!=address||!MatchesDiscardDialog()||!GcRejectedSource(type,slot))
+                if((nint)Utils.GetSpecificYesno(Lang.DiscardItem)!=address||!MatchesDiscardDialog()||!DiscardRouteVerified(discardSource))
                     throw new InvalidOperationException("Discard identity changed at confirmation");
                 Svc.Log.Information("[Steward discard] Confirming item {Item}, source {Container}/{Slot}, dialog type {DialogType}",
                     discardSource.ItemId,type,slot,AgentInventoryContext.Instance()->DialogType);
                 new AddonMaster.SelectYesno((AtkUnitBase*)address).Yes();
-            },1);
+            },discardSource.Quantity);
             if(!submitted)return SkipSurplusDiscard();
             discardSource=null;
             return false;
         }
-        if(!SurplusNeedsGcInspection())return true;
+        var surplusAllowed=SurplusNeedsGcInspection();
+        var legacyAllowed=LegacyDutyDiscardEnabled();
+        if(!surplusAllowed&&!legacyAllowed)return true;
         if(IsOccupied()||Utils.AnimationLock!=0)return false;
         if(TryGetAddonByName<AtkUnitBase>("SelectYesno",out var existing)&&existing->IsVisible)return false;
         var manager=InventoryManager.Instance();if(manager==null)return false;
@@ -150,10 +170,11 @@ internal static partial class CompanionPolicy
             for(var slot=0;slot<bag->Size;slot++)
             {
                 var identity=ReadIdentity(type,slot);
-                if(identity==null||identity.Quantity!=1||discardAttempted.Contains((type,slot))||discardSkipped.Contains(identity)||
-                    !SurplusDiscardCandidate(identity.ItemId))continue;
+                if(identity==null||identity.ItemId==0||identity.Quantity==0||discardAttempted.Contains((type,slot))||discardSkipped.Contains(identity))continue;
+                var legacy=legacyAllowed&&LegacyDutyDiscardCandidate(identity.ItemId);
+                if(!legacy&&(!surplusAllowed||identity.Quantity!=1||!SurplusDiscardCandidate(identity.ItemId)))continue;
                 discardAttempted.Add((type,slot));
-                if(!GcRejectedSource(type,slot))
+                if(!legacy&&!GcRejectedSource(type,slot))
                 {
                     Svc.Log.Information("[Steward discard] Held item {Item}: no matching completed GC inspection for this carried copy",identity.ItemId);
                     continue;
@@ -161,7 +182,8 @@ internal static partial class CompanionPolicy
                 if(!AllowsSlot("Discard",type,slot))continue;
                 discardSource=identity;discardOpened=Environment.TickCount64;discardDialogReady=0;
                 MaintainPauses();
-                Svc.Log.Information("[Steward discard] Opening confirmation for verified surplus item {Item}",identity.ItemId);
+                Svc.Log.Information("[Steward discard] Opening confirmation for item {Item} x{Quantity} ({Route})",
+                    identity.ItemId,identity.Quantity,legacy?"legacy duty token":"verified collection surplus");
                 Utils.ExecuteDiscardSafely(type,slot,identity.ItemId);
                 return false;
             }

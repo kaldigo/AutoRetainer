@@ -45,7 +45,7 @@ internal static partial class CompanionPolicy
         Svc.PluginInterface.GetIpcProvider<ulong,ulong,uint,bool>("AutoRetainer.InventoryPolicy.CleanupWithdrawalConfirmed").RegisterFunc(CleanupWithdrawalConfirmed);
         Svc.PluginInterface.GetIpcProvider<uint,uint,bool>("AutoRetainer.InventoryPolicy.DisposalSelected").RegisterFunc((id,quantity)=>
             CompanionAvailable&&!Data.GetIMSettings().IMDry&&Utils.IsItemSelectedByHardList(id,quantity)&&
-            (cleanup.Active&&cleanupMethod=="All"&&MethodEnabled("Gc")&&SurplusDiscardCandidate(id)||GcDisposalCandidate(id)&&MethodInScope("Gc")||MethodEnabled("Vendor")&&VendorDisposalEligible(id)&&DisposalMethodAllows("Vendor",id)||DesynthDisposalEligible(id)&&DisposalMethodAllows("Desynth",id)));
+            (cleanup.Active&&cleanupMethod=="All"&&(LegacyDutyDiscardCandidate(id)||MethodEnabled("Gc")&&SurplusDiscardCandidate(id))||GcDisposalCandidate(id)&&MethodInScope("Gc")||MethodEnabled("Vendor")&&VendorDisposalEligible(id)&&DisposalMethodAllows("Vendor",id)||DesynthDisposalEligible(id)&&DisposalMethodAllows("Desynth",id)));
         Svc.PluginInterface.GetIpcProvider<uint,uint,string>("AutoRetainer.InventoryPolicy.DisposalPreview").RegisterFunc(DisposalPreview);
         Svc.Framework.Update+=Tick;
         Svc.PluginInterface.GetIpcProvider<int>("AutoRetainer.InventoryPolicy.StorageVersion").RegisterFunc(()=>5);
@@ -89,6 +89,8 @@ internal static partial class CompanionPolicy
     {
         if(!IsManaged||!Connected(Svc.ClientState.LocalContentId))return "AutoRetainer companion unavailable; held";
         var mode=Data.GetIMSettings();
+        if(LegacyDutyDiscardCandidate(id))
+            return "Legacy duty token: discard in Enabled methods cleanup after live stack confirmation"+(mode.IMDry?"; AutoRetainer demo mode blocks disposal":"");
         if(SurplusDiscardCandidate(id))
             return "Collected surplus: GC inspection first, then discard only if the game offers no seals and no desynthesis or NPC sale is possible";
         if(!Utils.IsItemSelectedByHardList(id,quantity))
@@ -111,7 +113,8 @@ internal static partial class CompanionPolicy
             item.Value.GetRarity().EqualsAny(ItemRarity.Green,ItemRarity.Pink,ItemRarity.Blue)&&(item.Value.Desynth>0||AutoGCHandin.CurrentExpertReward(id)>0);
     }
     private static bool DisposalMethodAllows(string action,uint id)=>action=="Discard"?
-        cleanup.Active&&cleanup.Phase==CleanupPhase.Discard&&cleanupMethod=="All"&&!Data.GetIMSettings().IMDry&&SurplusDiscardCandidate(id):action is not ("Gc" or "Desynth" or "Vendor")||
+        cleanup.Active&&cleanup.Phase==CleanupPhase.Discard&&cleanupMethod=="All"&&!Data.GetIMSettings().IMDry&&
+            (LegacyDutyDiscardCandidate(id)||SurplusDiscardCandidate(id)):action is not ("Gc" or "Desynth" or "Vendor")||
         MethodInScope(action)&&(action!="Vendor"||VendorDisposalEligible(id))&&PolicyDisposal.Allows(action,Data.GetIMSettings().IMDry,
         C.CompanionGcFirstCharacters.Contains(Svc.ClientState.LocalContentId)||cleanup.Active,GcDisposalCandidate(id),
         DesynthDisposalEligible(id));

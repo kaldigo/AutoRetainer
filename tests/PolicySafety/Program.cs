@@ -321,6 +321,14 @@ Check(!PolicyDisposal.MatchesDiscardPrompt(discardPromptSource,0,1,9,42617,1,0,1
 Check(!PolicyDisposal.MatchesDiscardPrompt(discardPromptSource,0,1,8,42618,1,0,1),"Wrong item cannot authorize discard");
 Check(!PolicyDisposal.MatchesDiscardPrompt(discardPromptSource,0,1,8,42617,2,0,1),"Wrong quantity cannot authorize discard");
 Check(!PolicyDisposal.MatchesDiscardPrompt(discardPromptSource,0,1,8,42617,1,1,1),"Wrong quality cannot authorize discard");
+var tokenStack=new PolicyItemIdentity(19122,12,1,8,0);
+var emptiedBagSlot=new PolicyItemIdentity(0,0,1,8,0);
+Check(PolicyDisposal.MatchesDiscardPrompt(tokenStack,0,1,8,19122,12,0,1),"Token discard must match the entire stack in the prompt");
+Check(!PolicyDisposal.MatchesDiscardPrompt(tokenStack,0,1,8,19122,1,0,1),"A single-token prompt cannot authorize discarding twelve tokens");
+Check(PolicySlotAcknowledgement.Check(tokenStack,emptiedBagSlot,20,8,12,false,100,200)==PolicyAck.Completed,
+    "Exact token stack removal leaves copies in other slots untouched");
+Check(PolicySlotAcknowledgement.Check(tokenStack,emptiedBagSlot,20,7,12,false,100,200)==PolicyAck.Failed,
+    "Extra loss during token discard triggers inventory review");
 
 {
     var source=new PolicyItemIdentity(42617,1,0,5,0);

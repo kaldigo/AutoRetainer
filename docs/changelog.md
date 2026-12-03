@@ -1,3 +1,7 @@
+## Legacy duty currency cleanup
+
+Enabled methods cleanup can discard unsellable stacks from Steward's opt-in legacy currency category. Submission still requires the exact carried slot, matching discard prompt, live Steward policy approval, and a verified quantity change.
+
 ## Wait for the retainer list before cross-retainer sales
 
 Wait for the full retainer list to settle after the ordinary market pass before calling Steward to plan cross-retainer sales. Log readiness timeouts and integration errors.
