@@ -53,6 +53,7 @@ internal static partial class CompanionPolicy
         Svc.PluginInterface.GetIpcProvider<ulong,string,bool>("AutoRetainer.InventoryPolicy.ManualBell").RegisterFunc(ManualBell);
         Svc.PluginInterface.GetIpcProvider<ulong,ulong,bool>("AutoRetainer.InventoryPolicy.MigrateStorageRouting").RegisterFunc(MigrateStorageRouting);
         Svc.PluginInterface.GetIpcProvider<ulong,string,bool>("AutoRetainer.InventoryPolicy.StoragePlanAllows").RegisterFunc(StoragePlanAllows);
+        Svc.PluginInterface.GetIpcProvider<ulong,ulong,uint,long,bool>("AutoRetainer.InventoryPolicy.RestoredGearEntrustPlanAllows").RegisterFunc(RestoredGearEntrustPlanAllows);
         Svc.PluginInterface.GetIpcProvider<int>("AutoRetainer.InventoryPolicy.Version").RegisterFunc(() => Version);
         Svc.PluginInterface.GetIpcProvider<ulong, string, bool>("AutoRetainer.InventoryPolicy.Connect").RegisterFunc(Connect);
         Svc.PluginInterface.GetIpcProvider<ulong, string, bool>("AutoRetainer.InventoryPolicy.Heartbeat").RegisterFunc(Pulse);
@@ -412,6 +413,7 @@ internal static partial class CompanionPolicy
         storageSchedulerOwner=0;
         Svc.PluginInterface.GetIpcProvider<ulong,ulong,bool>("AutoRetainer.InventoryPolicy.MigrateStorageRouting").UnregisterFunc();
         Svc.PluginInterface.GetIpcProvider<ulong,string,bool>("AutoRetainer.InventoryPolicy.StoragePlanAllows").UnregisterFunc();
+        Svc.PluginInterface.GetIpcProvider<ulong,ulong,uint,long,bool>("AutoRetainer.InventoryPolicy.RestoredGearEntrustPlanAllows").UnregisterFunc();
         Svc.PluginInterface.GetIpcProvider<int>("AutoRetainer.InventoryPolicy.Version").UnregisterFunc();
         Svc.PluginInterface.GetIpcProvider<ulong, string, bool>("AutoRetainer.InventoryPolicy.Connect").UnregisterFunc();
         Svc.PluginInterface.GetIpcProvider<ulong, string, bool>("AutoRetainer.InventoryPolicy.Heartbeat").UnregisterFunc();

@@ -1,3 +1,7 @@
+## Preview entrust eligibility for dresser cleanup
+
+Steward can check whether restored gear would match a retainer's native storage plan. The preview uses existing item and category settings, reserves, and storage exclusions. Native entrust checks the actual destination and source before moving gear.
+
 ## Artisan handoff and manual stop
 
 The Stop controls cancel queued AutoRetainer work and block another Artisan handoff until the integration is switched off and on again. After cancellation, AutoRetainer releases its Artisan pause once the game UI and outstanding inventory submissions are clear.

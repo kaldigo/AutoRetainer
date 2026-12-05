@@ -1,4 +1,5 @@
 using ECommons.Configuration;
+using AutoRetainerAPI.Configuration;
 using FFXIVClientStructs.FFXIV.Client.Game;
 using Newtonsoft.Json;
 
@@ -52,24 +53,16 @@ internal static partial class CompanionPolicy
     {
         if(cid==0||cid!=Svc.ClientState.LocalContentId)return false;
         var source=JsonConvert.DeserializeObject<Retrieval>(request);
-        if(source==null||source.Retainer==0||source.Quantity==0||!C.EnableEntrustManager||C.CompanionGilOnlyRetainers.Contains(source.Retainer))return false;
-        var owner=C.OfflineData.FirstOrDefault(c=>c.CID==cid);
-        var retainer=owner?.RetainerData.FirstOrDefault(r=>r.RetainerID==source.Retainer);
-        if(retainer==null)return false;
-        if(!C.AdditionalData.TryGetValue(Utils.GetAdditionalDataKey(cid,retainer.Name,false),out var extra))return false;
-        var planId=extra.EntrustPlan;
-        var plan=C.EntrustPlans.FirstOrDefault(p=>p.Guid==planId);
-        if(plan==null||plan.ManualPlan||!StorageScopeAllows(cid,source.Retainer,source.ItemId))return false;
+        if(source==null||source.Quantity==0)return false;
+        var plan=GetStoragePlan(cid,source.Retainer,source.ItemId);
+        if(plan==null)return false;
         if(!UniqueEntrustAllowed(source.Retainer,source.ItemId))return false;
         if(!Svc.Data.GetExcelSheet<Lumina.Excel.Sheets.Item>().TryGetRow(source.ItemId,out var item))return false;
         var category=plan.EntrustCategories.FirstOrDefault(c=>c.ID==item.ItemUICategory.RowId);
         var explicitItem=plan.EntrustItems.Contains(source.ItemId);
         if(!explicitItem&&category==null&&!plan.Duplicates)return false;
         var allowed=plan.GetAllowedInventories();
-        if(!allowed.Contains((InventoryType)source.Container))return false;
-        var manager=InventoryManager.Instance();if(manager==null)return false;
-        foreach(var type in allowed)
-        {var inv=manager->GetInventoryContainer(type);if(inv==null||!inv->IsLoaded)return false;}
+        if(!allowed.Contains((InventoryType)source.Container)||!PlayerInventoriesLoaded(allowed))return false;
         var identity=ReadIdentity((InventoryType)source.Container,source.Slot);
         if(identity==null||identity.ItemId!=source.ItemId||identity.Quantity!=source.Quantity||((InventoryItem.ItemFlags)identity.Flags).HasFlag(InventoryItem.ItemFlags.HighQuality)!=source.Hq)return false;
         long? stored=null;
@@ -77,5 +70,42 @@ internal static partial class CompanionPolicy
             stored=CountStored(source.ItemId,source.Hq);
         return PolicyStorageRouting.Selects(explicitItem,plan.EntrustItemsAmountToKeep.GetValueOrDefault(source.ItemId),category?.AmountToKeep,
             Utils.GetItemCount(allowed,source.ItemId),plan.Duplicates,plan.DuplicatesMultiStack,stored,item.StackSize);
+    }
+
+    private static EntrustPlan GetStoragePlan(ulong cid,ulong retainerId,uint itemId)
+    {
+        if(retainerId==0||!C.EnableEntrustManager||C.CompanionGilOnlyRetainers.Contains(retainerId))return null;
+        var owner=C.OfflineData.FirstOrDefault(c=>c.CID==cid);
+        var retainer=owner?.RetainerData.FirstOrDefault(r=>r.RetainerID==retainerId);
+        if(retainer==null)return null;
+        if(!C.AdditionalData.TryGetValue(Utils.GetAdditionalDataKey(cid,retainer.Name,false),out var extra))return null;
+        var planId=extra.EntrustPlan;
+        var plan=C.EntrustPlans.FirstOrDefault(p=>p.Guid==planId);
+        return plan==null||plan.ManualPlan||!StorageScopeAllows(cid,retainerId,itemId)?null:plan;
+    }
+
+    private static unsafe bool PlayerInventoriesLoaded(InventoryType[] allowed)
+    {
+        var manager=InventoryManager.Instance();if(manager==null)return false;
+        foreach(var type in allowed)
+        {var inv=manager->GetInventoryContainer(type);if(inv==null||!inv->IsLoaded)return false;}
+        return true;
+    }
+
+    // Preview only. The normal entrust pass still checks the live item and destination.
+    private static bool RestoredGearEntrustPlanAllows(ulong cid,ulong retainer,uint id,long observedCopies)
+    {
+        if(!Connected(cid)||HasFault||observedCopies<0||!ECommons.GameHelpers.Player.IsInHomeWorld||
+            Utils.GetReachableRetainerBell(true)==null||Utils.IsProtected(id)||S.CabinetManager.ShouldExcludeItemFromProcessing(id))return false;
+        var plan=GetStoragePlan(cid,retainer,id);
+        if(plan==null||!Svc.Data.GetExcelSheet<Lumina.Excel.Sheets.Item>().TryGetRow(id,out var item)||
+            item.EquipSlotCategory.RowId==0||!PolicyStorageRouting.UniqueFits(item.IsUnique,observedCopies))return false;
+        var category=plan.EntrustCategories.FirstOrDefault(c=>c.ID==item.ItemUICategory.RowId);
+        var explicitItem=plan.EntrustItems.Contains(id);
+        var allowed=plan.GetAllowedInventories();
+        if(!PlayerInventoriesLoaded(allowed))return false;
+        // A restored piece arrives in the bags. Duplicate multistack rules use any quality.
+        return PolicyStorageRouting.Selects(explicitItem,plan.EntrustItemsAmountToKeep.GetValueOrDefault(id),category?.AmountToKeep,
+            (long)Utils.GetItemCount(allowed,id)+1,plan.Duplicates&&plan.DuplicatesMultiStack,plan.DuplicatesMultiStack,observedCopies,item.StackSize);
     }
 }

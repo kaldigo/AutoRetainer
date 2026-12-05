@@ -23,6 +23,15 @@ class StorageAuthority(unittest.TestCase):
     def test_currency_role_migration_does_not_overwrite_native_choice(self):
         text = (ROOT / 'Modules/CompanionStoragePlans.cs').read_text(encoding='utf-8')
         self.assertLess(text.index('ContainsKey(cid))return true'), text.index('CompanionCurrencyRetainers.Add'))
+
+    def test_dresser_storage_preview_uses_native_plans_and_only_reads(self):
+        text = (ROOT / 'Modules/CompanionStoragePlans.cs').read_text(encoding='utf-8')
+        preview = text.split('private static bool RestoredGearEntrustPlanAllows', 1)[1]
+        for gate in ('GetStoragePlan', 'Utils.IsProtected(id)', 'ShouldExcludeItemFromProcessing',
+                     'UniqueFits', 'PlayerInventoriesLoaded', 'Utils.GetItemCount(allowed,id)+1'):
+            self.assertIn(gate, preview)
+        for action in ('ReadIdentity', 'MoveSlot', 'Enqueue'):
+            self.assertNotIn(action, preview)
         self.assertIn('try{EzConfig.Save();return true;}', text)
         self.assertIn('catch{C.CompanionCurrencyRetainers.Remove(cid);throw;}', text)
         self.assertIn('if(!Connected(cid))return false;', text)
